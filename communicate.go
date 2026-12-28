@@ -412,11 +412,17 @@ type Framing struct {
 	scanner *bufio.Scanner
 }
 
+// Snapshots contain events for multiple projects and can exceed Scanner's 64 KiB
+// default. Keep an explicit bound without rejecting ordinary multi-project state.
+const maxFrameBytes = 16 * 1024 * 1024
+
 // NewFraming creates a Framing wrapping conn.
 func NewFraming(conn net.Conn) *Framing {
+	scanner := bufio.NewScanner(conn)
+	scanner.Buffer(make([]byte, 4096), maxFrameBytes)
 	return &Framing{
 		conn:    conn,
-		scanner: bufio.NewScanner(conn),
+		scanner: scanner,
 	}
 }
 

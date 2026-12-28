@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 	"testing"
@@ -545,4 +546,43 @@ func keys(m map[string]any) []string {
 		ks = append(ks, k)
 	}
 	return ks
+}
+
+func TestFramingSnapshotSize(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		size     int
+		tooLarge bool
+	}{
+		{"above-default-scanner-limit", 256 * 1024, false},
+		{"explicit-frame-bound", maxFrameBytes, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reader, writer := net.Pipe()
+			defer reader.Close()
+			defer writer.Close()
+			want := map[string]string{"snapshot": strings.Repeat("x", tc.size)}
+			done := make(chan error, 1)
+			go func() { done <- NewFraming(writer).WriteMsg(5*time.Second, want) }()
+			var got map[string]string
+			err := NewFraming(reader).ReadMsg(5*time.Second, &got)
+			if tc.tooLarge {
+				if err == nil || !strings.Contains(err.Error(), "token too long") {
+					t.Fatalf("expected bounded framing rejection, got %v", err)
+				}
+				reader.Close()
+				<-done
+				return
+			}
+			if err != nil {
+				t.Fatalf("read large snapshot: %v", err)
+			}
+			if err := <-done; err != nil {
+				t.Fatalf("write large snapshot: %v", err)
+			}
+			if got["snapshot"] != want["snapshot"] {
+				t.Fatal("snapshot frame was truncated")
+			}
+		})
+	}
 }
