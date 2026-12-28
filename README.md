@@ -46,7 +46,7 @@ Focused regression checks (Linux, Go 1.26, and the runtime closure from `shell.n
 
 ```bash
 CGO_ENABLED=0 go test -count=1 -v \
-  -run '^(TestWatchRebuildPolicy|TestWatchWithoutDaemon|TestWatchResumeCapability|TestDaemonWatchRebuildPolicy|TestNativeCachedExportRebuildPolicy|TestNativeCachedExportWatchResume|TestNativeEnvironmentFileReload)$' .
+  -run '^(TestWatchRebuildPolicy|TestWatchWithoutDaemon|TestWatchResumeCapability|TestDaemonWatchRebuildPolicy|TestNativeCachedExportRebuildPolicy|TestNativeCachedExportWatchResume|TestNativeEnvironmentFileReload|TestFramingSnapshotSize|TestWatchClientPreservesDaemonWAL)$' .
 ```
 
 The real-Nix restart fixture uses only temporary cache, database and socket paths.

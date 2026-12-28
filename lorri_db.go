@@ -69,24 +69,34 @@ type LorriDB struct {
 	conn *sqlite.Conn
 }
 
-// OpenLorriDB opens (or creates) the SQLite database at path and ensures
-// the schema exists.
-func OpenLorriDB(path string) (*LorriDB, error) {
-	// Baselines can contain secrets. Secure the file before SQLite writes any
-	// state, and never follow a database symlink or modify another user's file.
+// Baselines can contain secrets. Finish all raw file I/O before SQLite
+// takes locks: closing ANY descriptor for this inode drops the process's
+// POSIX locks, letting a watch client unlink the running daemon's WAL.
+func secureLorriDB(path string) error {
+	// A second connection in this process must not disturb the first one.
+	if info, err := os.Lstat(path); err == nil && info.Mode() == 0o600 &&
+		info.Sys().(*syscall.Stat_t).Uid == uint32(os.Geteuid()) {
+		return nil
+	}
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if !info.Mode().IsRegular() || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
-		return nil, fmt.Errorf("unsafe Lorri database: %s", path)
+		return fmt.Errorf("unsafe Lorri database: %s", path)
 	}
-	if err := file.Chmod(0o600); err != nil {
+	return file.Chmod(0o600)
+}
+
+// OpenLorriDB opens (or creates) the SQLite database at path and ensures
+// the schema exists.
+func OpenLorriDB(path string) (*LorriDB, error) {
+	if err := secureLorriDB(path); err != nil {
 		return nil, err
 	}
 	conn, err := sqlite.OpenConn(path)
